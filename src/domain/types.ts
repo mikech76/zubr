@@ -46,7 +46,13 @@ export interface RunState {
   current: FactKey | null;
   firstAttempts: number;
   errors: number;
+  /** Отображаемая высота, всегда 0…25. */
   height: number;
+  /**
+   * Сырая высота без нижней границы: штраф за ошибку не «сгорает» на нуле,
+   * а переносится долгом. `height = max(0, heightRaw)`.
+   */
+  heightRaw?: number;
   points: number;
   streak: number;
   maxStreak: number;

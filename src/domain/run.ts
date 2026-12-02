@@ -64,10 +64,11 @@ export function submitAnswer(
     ? 'correction'
     : 'first';
   const totalElapsed = state.elapsedMs + Math.max(0, elapsedMs);
+  const baseRaw = state.heightRaw ?? state.height;
 
   let next: RunState = { ...state, elapsedMs: totalElapsed };
   let points = 0;
-  let heightDelta = 0;
+  let rawHeight = baseRaw;
   let cardClosed = false;
   let showAnswer = false;
 
@@ -78,10 +79,9 @@ export function submitAnswer(
       const gained = answerPoints(state.streak + 1, elapsedMs);
       const nextStreak = state.streak + 1;
       points = gained;
-      heightDelta = 1;
+      rawHeight = baseRaw + 1;
       next = {
         ...next,
-        height: state.height + 1,
         points: state.points + gained,
         streak: nextStreak,
         maxStreak: Math.max(state.maxStreak, nextStreak),
@@ -91,11 +91,9 @@ export function submitAnswer(
       next = { ...next, queue: rest, current: rest[0] ?? null };
       cardClosed = true;
     } else {
-      const newHeight = Math.max(0, state.height - 2);
-      heightDelta = newHeight - state.height;
+      rawHeight = baseRaw - 2;
       next = {
         ...next,
-        height: newHeight,
         streak: 0,
         errors: state.errors + 1,
         correctionStage: 1,
@@ -104,10 +102,9 @@ export function submitAnswer(
       showAnswer = true;
     }
   } else if (correct) {
-    heightDelta = 1;
+    rawHeight = baseRaw + 1;
     next = {
       ...next,
-      height: state.height + 1,
       streak: 0,
       correctionStage: 0,
       awaitingCorrection: false,
@@ -124,6 +121,12 @@ export function submitAnswer(
     };
     showAnswer = true;
   }
+
+  // Высота не уходит ниже нуля на экране, но штраф переносится как долг:
+  // иначе ранние ошибки «сгорают» и итог не равен max(0, 25 − 2e).
+  const nextHeight = Math.max(0, rawHeight);
+  const heightDelta = nextHeight - state.height;
+  next = { ...next, height: nextHeight, heightRaw: rawHeight };
 
   if (next.firstAttempts >= 25 || next.elapsedMs >= 300_000) {
     next = { ...next, status: 'finished' };

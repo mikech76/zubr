@@ -225,6 +225,39 @@ describe('run', () => {
     expect(fixed.state.current).toBe(factKey(9, 9));
   });
 
+  it('ранняя ошибка переносится долгом: итог max(0, 25 − 2e)', () => {
+    const f99 = facts.find((fact) => fact.a === 9 && fact.b === 9)!;
+    const start: RunState = { ...base(), height: 0, heightRaw: 0 };
+
+    const wrong = submitAnswer(start, f78, 1, 1000, 100);
+    expect(wrong.state.height).toBe(0);
+    expect(wrong.state.heightRaw).toBe(-2);
+
+    const fixed = submitAnswer(wrong.state, wrong.fact, 56, 800, 200);
+    expect(fixed.state.height).toBe(0);
+    expect(fixed.state.heightRaw).toBe(-1);
+    expect(fixed.result.cardClosed).toBe(true);
+
+    // 24 верных первых ответа после одной ошибочной карточки.
+    let cur = fixed.state;
+    for (let i = 0; i < 24; i += 1) {
+      const res = submitAnswer(
+        { ...cur, queue: [factKey(9, 9)], current: factKey(9, 9) },
+        f99,
+        81,
+        1000,
+        300 + i,
+      );
+      cur = res.state;
+    }
+
+    expect(cur.firstAttempts).toBe(25);
+    expect(cur.errors).toBe(1);
+    expect(cur.status).toBe('finished');
+    expect(cur.height).toBe(heightFor(1, 25));
+    expect(cur.height).toBe(23);
+  });
+
   it('три неверных коррекции не роняют высоту и не закрывают карточку', () => {
     const state: RunState = { ...base(), awaitingCorrection: true, correctionStage: 0 };
     let cur = submitAnswer(state, f78, 1, 1000, 100);

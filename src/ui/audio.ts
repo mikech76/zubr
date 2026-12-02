@@ -1,14 +1,20 @@
-import type { Settings } from '../domain/types';
+import type { PhraseStyle, Settings } from '../domain/types';
 
 export type ToneKind = 'correct' | 'wrong' | 'tap' | 'win';
 
 let soundEnabled = true;
 let vibrationEnabled = true;
+let phraseStyle: PhraseStyle = 'traditional';
+let voiceId = '';
 
-/** Применить настройки звука/вибрации из профиля. */
-export function configureAudio(settings: Pick<Settings, 'sound' | 'vibration'>): void {
+/** Применить настройки звука, вибрации, стиля и голоса из профиля. */
+export function configureAudio(
+  settings: Pick<Settings, 'sound' | 'vibration' | 'phraseStyle' | 'voiceId'>,
+): void {
   soundEnabled = settings.sound;
   vibrationEnabled = settings.vibration;
+  phraseStyle = settings.phraseStyle ?? 'traditional';
+  voiceId = settings.voiceId ?? '';
 }
 
 /** Включён ли звук (для тестов/подсказок интерфейса). */
@@ -67,9 +73,85 @@ export function ruNumber(n: number): string {
   return units === 0 ? tensWord : `${tensWord} ${UNITS[units]}`;
 }
 
-/** Фраза верного ответа: «семь умножить на восемь равно пятьдесят шесть». */
-export function answerPhrase(a: number, b: number, c: number): string {
-  return `${ruNumber(a)} умножить на ${ruNumber(b)} равно ${ruNumber(c)}`;
+/** Форма множителя для традиционной озвучки: «пятью восемь». */
+export const MULTIPLIER_FORM: Record<number, string> = {
+  2: 'дважды',
+  3: 'трижды',
+  4: 'четырежды',
+  5: 'пятью',
+  6: 'шестью',
+  7: 'семью',
+  8: 'восемью',
+  9: 'девятью',
+};
+
+/** Вопрос примера в выбранном стиле. */
+export function questionPhrase(a: number, b: number, style: PhraseStyle = 'traditional'): string {
+  if (style === 'modern') return `${ruNumber(a)} умножить на ${ruNumber(b)}`;
+  if (style === 'short') return `${ruNumber(a)} на ${ruNumber(b)}`;
+  return `${MULTIPLIER_FORM[a] ?? ruNumber(a)} ${ruNumber(b)}`;
+}
+
+/** Фраза верного ответа в выбранном стиле. */
+export function answerPhrase(
+  a: number,
+  b: number,
+  c: number,
+  style: PhraseStyle = 'traditional',
+): string {
+  if (style === 'modern') {
+    return `${ruNumber(a)} умножить на ${ruNumber(b)} равно ${ruNumber(c)}`;
+  }
+  return `${questionPhrase(a, b, style)} — ${ruNumber(c)}`;
+}
+
+let cachedVoices: SpeechSynthesisVoice[] = [];
+
+function russianVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return [];
+    let voices = synth.getVoices();
+    if (voices.length > 0) cachedVoices = voices;
+    else if (cachedVoices.length > 0) voices = cachedVoices;
+    return voices.filter((voice) => voice.lang.toLowerCase().startsWith('ru'));
+  } catch {
+    return [];
+  }
+}
+
+const PREFERRED_VOICE_MARKERS = [
+  'google',
+  'neural',
+  'natural',
+  'svetlana',
+  'dariya',
+  'yandex',
+  'milena',
+  'irina',
+];
+
+function pickVoice(): SpeechSynthesisVoice | null {
+  const ru = russianVoices();
+  if (voiceId) {
+    const exact = ru.find((voice) => voice.voiceURI === voiceId || voice.name === voiceId);
+    if (exact) return exact;
+  }
+  for (const marker of PREFERRED_VOICE_MARKERS) {
+    const match = ru.find((voice) => voice.name.toLowerCase().includes(marker));
+    if (match) return match;
+  }
+  return ru[0] ?? null;
+}
+
+/** Русские голоса устройства для выбора в настройках. */
+export function listRussianVoices(): Array<{ id: string; name: string; default: boolean }> {
+  return russianVoices().map((voice) => ({
+    id: voice.voiceURI || voice.name,
+    name: voice.name,
+    default: voice.default,
+  }));
 }
 
 /** Озвучить текст по-русски, если звук включён и браузер умеет. */
@@ -82,17 +164,24 @@ export function speak(text: string): void {
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ru-RU';
-    utterance.rate = 0.92;
-    utterance.pitch = 1.04;
+    utterance.rate = 0.95;
+    utterance.pitch = 1.05;
+    const voice = pickVoice();
+    if (voice) utterance.voice = voice;
     synth.speak(utterance);
   } catch {
     // отсутствие озвучки не ломает игру
   }
 }
 
-/** Озвучить уравнение целиком. */
+/** Озвучить уравнение целиком в текущем стиле. */
 export function speakAnswer(a: number, b: number, c: number): void {
-  speak(answerPhrase(a, b, c));
+  speak(answerPhrase(a, b, c, phraseStyle));
+}
+
+/** Озвучить только вопрос примера в текущем стиле. */
+export function speakQuestion(a: number, b: number): void {
+  speak(questionPhrase(a, b, phraseStyle));
 }
 
 /** Остановить речь (например, при выходе из забега). */

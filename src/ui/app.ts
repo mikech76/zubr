@@ -1,4 +1,4 @@
-import type { Coupon, Fact, FactKey, RunMode, RunState, Task, TaskKind } from '../domain/types';
+import type { Coupon, Fact, FactKey, PhraseStyle, RunMode, RunState, Task, TaskKind } from '../domain/types';
 import { parseFactKey } from '../domain/facts';
 import { createRun, submitAnswer } from '../domain/run';
 import { applyAnswer } from '../domain/mastery';
@@ -38,7 +38,10 @@ import type { ProfileDoc, ProfileMeta, RunRecord } from '../storage/repository';
 import {
   answerPhrase,
   configureAudio,
+  listRussianVoices,
   speak,
+  speakAnswer,
+  speakQuestion,
   stopSpeech,
   tone,
   vibrate,
@@ -242,6 +245,8 @@ function applySettings(): void {
   configureAudio({
     sound: settings?.sound ?? true,
     vibration: settings?.vibration ?? true,
+    phraseStyle: settings?.phraseStyle ?? 'traditional',
+    voiceId: settings?.voiceId ?? '',
   });
   const reduced = settings?.reducedMotion ?? false;
   document.documentElement.classList.toggle('reduced-motion', reduced);
@@ -727,6 +732,29 @@ function renderSettings(): void {
       </button>`,
   ).join('');
 
+  const styleOptions: Array<{ id: PhraseStyle; title: string; example: string }> = [
+    { id: 'traditional', title: 'Традиционный', example: 'пятью пять' },
+    { id: 'modern', title: 'Современный', example: 'умножить на' },
+    { id: 'short', title: 'Короткий', example: 'пять на пять' },
+  ];
+  const styleChipsHtml = styleOptions
+    .map(
+      (option) => `<button class="style-chip${option.id === settings.phraseStyle ? ' is-selected' : ''}" type="button"
+        data-phrase-style="${option.id}" aria-pressed="${option.id === settings.phraseStyle}">
+        <span class="style-title">${option.title}</span>
+        <span class="style-example">${option.example}</span>
+      </button>`,
+    )
+    .join('');
+
+  const voicesHtml = [
+    '<option value="">Авто (лучший русский)</option>',
+    ...listRussianVoices().map(
+      (voice) =>
+        `<option value="${escapeHtml(voice.id)}"${voice.id === settings.voiceId ? ' selected' : ''}>${escapeHtml(voice.name)}${voice.default ? ' (по умолчанию)' : ''}</option>`,
+    ),
+  ].join('');
+
   const element = makeScreen(`
     <div class="screen settings-screen">
       <header class="screen-head">
@@ -768,6 +796,19 @@ function renderSettings(): void {
         <span class="settings-section-title">Скин</span>
         <p class="settings-section-note">Меняет персонажа, фон и акцент. Правила и очки не меняются.</p>
         <div class="skin-row">${skinsHtml}</div>
+      </div>
+
+      <div class="settings-section">
+        <span class="settings-section-title">Озвучка</span>
+        <p class="settings-section-note">Голос зависит от устройства; записанные паки появятся позже.</p>
+        <div class="style-row">${styleChipsHtml}</div>
+        <label class="voice-select-row">
+          <span class="setting-text">
+            <span class="setting-title">Голос</span>
+            <span class="setting-sub">Чем читать примеры</span>
+          </span>
+          <select class="voice-select" data-voice-select>${voicesHtml}</select>
+        </label>
       </div>
 
       <button class="setting-row setting-row-button danger-row" type="button" data-action="delete-profile">
@@ -814,6 +855,28 @@ function renderSettings(): void {
       saveProfile(doc);
       renderSettings();
     });
+  });
+
+  element.querySelectorAll<HTMLElement>('[data-phrase-style]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!doc) return;
+      const style = button.dataset.phraseStyle;
+      if (style !== 'traditional' && style !== 'modern' && style !== 'short') return;
+      doc.settings.phraseStyle = style;
+      applySettings();
+      saveProfile(doc);
+      renderSettings();
+      speak(answerPhrase(5, 5, 25, style));
+    });
+  });
+
+  const voiceSelect = element.querySelector<HTMLSelectElement>('[data-voice-select]');
+  voiceSelect?.addEventListener('change', () => {
+    if (!doc) return;
+    doc.settings.voiceId = voiceSelect.value;
+    applySettings();
+    saveProfile(doc);
+    speak(answerPhrase(5, 5, 25, doc.settings.phraseStyle));
   });
 
   setScreen(element);
@@ -1188,6 +1251,7 @@ function renderRunScreen(): void {
           <div class="example-card">
             <div class="example" data-hud="example" aria-live="polite"></div>
             <div class="answer-reveal" data-hud="answer" aria-live="polite" hidden></div>
+            <button class="hear-button" type="button" data-action="hear" aria-label="Прослушать пример">🔊</button>
           </div>
           <div class="run-keypad-slot"></div>
         </section>
@@ -1222,7 +1286,15 @@ function renderRunScreen(): void {
     session.dom = { example, answer, height, points, streak, time, progress };
   }
 
-  bindActions(element, { exit: exitRun });
+  bindActions(element, {
+    exit: exitRun,
+    hear: () => {
+      const key = runSession?.run.current;
+      if (!key) return;
+      const { a, b } = parseFactKey(key);
+      speakQuestion(a, b);
+    },
+  });
   setScreen(element);
 
   updateHud();
@@ -1448,7 +1520,7 @@ function revealAnswer(): void {
     <span class="answer-equation">${a} × ${b} = <strong>${c}</strong></span>
   `;
   session.dom.example.classList.add('is-muted');
-  speak(answerPhrase(a, b, c));
+  speakAnswer(a, b, c);
 }
 
 function hideAnswer(): void {
@@ -1975,6 +2047,7 @@ function renderTrainingScreen(): void {
         <div class="example-card">
           <div class="example" data-hud="example" aria-live="polite"></div>
           <div class="answer-reveal" data-hud="answer" aria-live="polite" hidden></div>
+          <button class="hear-button" type="button" data-action="hear" aria-label="Прослушать пример">🔊</button>
         </div>
         ${hintButton}
         <div class="run-keypad-slot"></div>
@@ -2012,6 +2085,12 @@ function renderTrainingScreen(): void {
   bindActions(element, {
     stop: requestStopTraining,
     hint: useTrainingHint,
+    hear: () => {
+      const key = trainingSession?.currentKey;
+      if (!key) return;
+      const { a, b } = parseFactKey(key);
+      speakQuestion(a, b);
+    },
   });
 
   setScreen(element);
@@ -2089,7 +2168,7 @@ function revealTrainingAnswer(): void {
   session.dom.answer.hidden = false;
   session.dom.answer.innerHTML = `<span class="answer-equation">${a} × ${b} = <strong>${c}</strong></span>`;
   session.dom.example.classList.add('is-muted');
-  speak(answerPhrase(a, b, c));
+  speakAnswer(a, b, c);
 }
 
 function scheduleTrainingAuto(): void {

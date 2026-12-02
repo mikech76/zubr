@@ -54,7 +54,8 @@ button {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid var(--wood-dark);
   outline-offset: 3px;
   border-radius: 10px;
@@ -952,6 +953,29 @@ input:focus-visible {
 
 .answer-reveal[hidden] {
   display: none;
+}
+
+/* Маленький динамик у примера: слушает вопрос, не мешает клавиатуре. */
+.hear-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid var(--sand);
+  border-radius: 50%;
+  background: var(--light);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+}
+
+.hear-button:active {
+  transform: scale(0.94);
 }
 
 /* Сетка точек для подсказки: a рядов × b столбцов, без числа-ответа. */
@@ -1908,6 +1932,65 @@ input:focus-visible {
 .skin-title {
   font-weight: 800;
   color: var(--wood-dark);
+}
+
+.style-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.style-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 2px solid var(--sand);
+  border-radius: 14px;
+  background: var(--light);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+}
+
+.style-chip.is-selected {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgba(232, 163, 61, 0.24);
+  background: #fff2d9;
+}
+
+.style-title {
+  font-weight: 800;
+  color: var(--wood-dark);
+}
+
+.style-example {
+  font-size: 0.75rem;
+  color: var(--wood-dark);
+  opacity: 0.7;
+}
+
+.voice-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--sand);
+  border-radius: 16px;
+  background: var(--light);
+  box-shadow: var(--shadow-card);
+}
+
+.voice-select {
+  flex: 0 1 55%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 2px solid var(--sand);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
 }
 
 .setting-row-button {

@@ -75,6 +75,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   vibration: true,
   reducedMotion: false,
+  phraseStyle: 'traditional',
+  voiceId: '',
 };
 
 type StoreMode = 'idb' | 'local' | 'memory';

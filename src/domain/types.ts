@@ -64,12 +64,19 @@ export interface RunState {
   elapsedMs: number;
 }
 
+/** Стиль проговаривания таблицы умножения. */
+export type PhraseStyle = 'traditional' | 'modern' | 'short';
+
 /** Пользовательские настройки. */
 export interface Settings {
   locale: 'ru' | 'en';
   sound: boolean;
   vibration: boolean;
   reducedMotion: boolean;
+  /** Как читать примеры: «пятью пять», «пять умножить на пять» или «пять на пять». */
+  phraseStyle: PhraseStyle;
+  /** `voiceURI`/`name` голоса; пустая строка — авто (лучший русский). */
+  voiceId: string;
 }
 
 /** Вид задания. */

@@ -1,6 +1,11 @@
 /* Зубрёжик service worker: offline after first visit. */
-const CACHE_VERSION = 'zubr-v3-2026-12-03';
+// Cache version and asset list are build-time placeholders replaced by
+// `tools/inject-sw.mjs` (postbuild), so hashed Vite assets are precached too.
+const CACHE_VERSION = '__CACHE_VERSION__';
 const CACHE_NAME = `zubr-static-${CACHE_VERSION}`;
+
+// Hashed JS/CSS emitted into `dist/assets`; injected as JSON by the build.
+const PRECACHE_ASSETS = [ /* __PRECACHE_ASSETS__ */ ];
 
 // Relative to the service worker's own URL, so the same file works for
 // base `/zubr/`, `/` and `./` without rebuilding it per platform.
@@ -11,19 +16,46 @@ const PRECACHE_URLS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
+  './icon-maskable.svg',
+  './icon-maskable-192.png',
   './icon-maskable-512.png',
   './icon-180.png',
+  ...PRECACHE_ASSETS,
 ];
 
 const resolveUrl = (path) => new URL(path, self.registration.scope).href;
 
 const OFFLINE_FALLBACK = new URL('index.html', self.registration.scope).pathname;
 
+// Vite preview (and some CDNs) add `Vary: Origin`. The Cache API then refuses
+// to match a plain URL/Request without an Origin header, so strip `Vary`
+// before storing: these are public static same-origin assets, not CORS variants.
+async function putCache(cache, request, response) {
+  const headers = new Headers(response.headers);
+  headers.delete('vary');
+  const body = await response.clone().blob();
+  await cache.put(
+    request,
+    new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    }),
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(resolveUrl(url), { cache: 'reload' }))),
+        PRECACHE_URLS.map(async (url) => {
+          const request = new Request(resolveUrl(url));
+          const response = await fetch(request, { cache: 'reload' });
+          if (!response.ok) {
+            throw new Error(`precache ${url}: HTTP ${response.status}`);
+          }
+          await putCache(cache, request, response);
+        }),
       ),
     ),
   );
@@ -79,7 +111,7 @@ async function cacheFirst(request) {
   try {
     const response = await fetch(request);
     if (response && response.ok && response.type === 'basic') {
-      cache.put(request, response.clone());
+      await putCache(cache, request, response);
     }
     return response;
   } catch (error) {
@@ -96,9 +128,9 @@ async function networkFirstNavigation(request) {
   try {
     const response = await fetch(request);
     if (response && response.ok) {
-      cache.put(request, response.clone());
+      await putCache(cache, request, response);
       if (request.url === scope || request.url === indexKey) {
-        cache.put(indexKey, response.clone());
+        await putCache(cache, indexKey, response);
       }
     }
     return response;

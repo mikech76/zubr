@@ -43,6 +43,7 @@ import {
   tone,
   vibrate,
 } from './audio';
+import { dotGridHtml } from './dots';
 import { createKeypad } from './keypad';
 import type { KeypadHandle } from './keypad';
 import { createMascot } from './mascot';
@@ -1821,7 +1822,7 @@ function renderTrainingSetup(): void {
         <label class="setting-row">
           <span class="setting-text">
             <span class="setting-title">Подсказка</span>
-            <span class="setting-sub">Кнопка покажет ответ, K не изменится</span>
+            <span class="setting-sub">Кнопка покажет сетку точек, K не изменится</span>
           </span>
           <input class="switch-input" type="checkbox" data-training-hint ${config.hint ? 'checked' : ''}>
           <span class="switch-track" aria-hidden="true"><span></span></span>
@@ -1956,7 +1957,7 @@ function renderTrainingScreen(): void {
   if (!session) return;
 
   const hintButton = session.config.hint
-    ? '<div class="training-hint-row"><button class="btn training-hint" type="button" data-action="hint">Подсказка</button></div>'
+    ? '<div class="training-hint-row"><button class="btn training-hint" type="button" data-action="hint" aria-label="Подсказка: сетка точек">Подсказка</button></div>'
     : '';
 
   const element = makeScreen(`
@@ -2074,6 +2075,7 @@ function hideTrainingAnswer(): void {
   if (!session || !session.dom) return;
   session.dom.answer.hidden = true;
   session.dom.answer.textContent = '';
+  session.dom.answer.removeAttribute('aria-label');
   session.dom.example.classList.remove('is-muted');
 }
 
@@ -2152,24 +2154,13 @@ function useTrainingHint(): void {
   }
 
   const { a, b } = parseFactKey(session.currentKey);
-  const fact = doc.facts.find((item) => item.a === a && item.b === b);
-  if (!fact) return;
+  if (!session.dom) return;
 
-  doc = replaceFact(doc, applyAnswer(fact, {
-    correct: false,
-    source: 'hint',
-    elapsedMs: 0,
-    at: Date.now(),
-  }));
-  saveProfile(doc);
-
-  session.cardStart = performance.now();
-  revealTrainingAnswer();
-  session.showTimer = window.setTimeout(() => {
-    session.showTimer = null;
-    if (trainingSession !== session || session.ended) return;
-    hideTrainingAnswer();
-  }, CARD_REVEAL_MS);
+  // Подсказка показывает сетку точек a×b, но не сам ответ и не трогает K.
+  // K учитывается только по ответу (source: 'hint'), а не по нажатию кнопки.
+  session.dom.answer.hidden = false;
+  session.dom.answer.innerHTML = dotGridHtml(a, b);
+  session.dom.answer.setAttribute('aria-label', `Подсказка: ${a} рядов по ${b} точек`);
 }
 
 function handleTrainingDigit(digit: number): void {
@@ -2258,7 +2249,7 @@ function submitTrainingValue(value: number): void {
   if (!fact) return;
 
   const correct = value === a * b;
-  const source = session.correction ? 'correction' : 'first';
+  const source = session.correction ? 'correction' : session.hintUsed ? 'hint' : 'first';
   const elapsed = Math.max(0, performance.now() - session.cardStart);
 
   doc = replaceFact(doc, applyAnswer(fact, {

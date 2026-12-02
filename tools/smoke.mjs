@@ -374,6 +374,65 @@ async function main() {
       `"${reloadedLabel}"`,
     );
 
+    console.log('[5b] Офлайн: service worker и precache hashed-ассетов');
+    const swState = await page.evaluate(async () => {
+      if (!('serviceWorker' in navigator)) return { supported: false };
+      const registration = await navigator.serviceWorker.ready;
+      return {
+        supported: true,
+        scope: registration.scope,
+        controller: !!navigator.serviceWorker.controller,
+      };
+    });
+    assert(swState.supported, 'Service worker поддерживается браузером');
+    if (!swState.supported) throw new Error('Service worker недоступен');
+    pass('navigator.serviceWorker.ready разрешён', swState.scope);
+
+    // Первый визит мог пройти до регистрации SW: при необходимости
+    // перезагружаемся, чтобы страница попала под контроль service worker.
+    if (!swState.controller) {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForSelector('.menu-screen, .profiles-screen', { visible: true, timeout: 30000 });
+      const controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
+      assert(controlled, 'SW контролирует страницу после reload');
+      if (!controlled) throw new Error('Service worker не взял страницу под контроль');
+    } else {
+      pass('SW контролирует страницу сразу после ready', swState.scope);
+    }
+
+    const moduleSrc = await page.$eval('script[type="module"][src]', (el) => el.src);
+    // Установка и запись precache могут завершиться чуть позже ready — поллим.
+    let cachedModule = null;
+    for (let attempt = 0; attempt < 20 && cachedModule === null; attempt += 1) {
+      cachedModule = await page.evaluate(async (url) => {
+        const hit = await caches.match(url);
+        return hit ? { ok: hit.ok, status: hit.status } : null;
+      }, moduleSrc);
+      if (cachedModule === null) await sleep(150);
+    }
+    assert(
+      cachedModule !== null && cachedModule.ok,
+      'Hashed JS лежит в precache service worker',
+      `${moduleSrc} -> ${cachedModule ? `HTTP ${cachedModule.status}` : 'нет в кэше'}`,
+    );
+
+    await page.setOfflineMode(true);
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForSelector('.menu-screen, .profiles-screen', { visible: true, timeout: 20000 });
+      const offlineTitle = await page.title();
+      const offlineHeading = await page.$eval('h1', (el) => el.textContent?.trim() ?? '');
+      assert(offlineTitle === 'Зубрёжик', 'Офлайн-reload: заголовок страницы «Зубрёжик»', offlineTitle);
+      assert(
+        offlineHeading.length > 0,
+        'Офлайн-reload: экран отрисован, заголовок на месте',
+        offlineHeading,
+      );
+    } finally {
+      await page.setOfflineMode(false);
+    }
+    pass('Офлайн-reload проверен: приложение открылось без сети');
+
     console.log('[6] Тренировка и карта из меню');
     await click(page, '.menu-screen [data-action="training"]');
     await page.waitForSelector('.setup-screen', { visible: true, timeout: 15000 });

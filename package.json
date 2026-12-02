@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && vite build",
-    "build:yandex": "tsc --noEmit && vite build --base=/",
-    "build:vk": "tsc --noEmit && vite build --base=/",
-    "build:rustore": "tsc --noEmit && vite build --base=./",
+    "postbuild": "node tools/inject-sw.mjs",
+    "build:pages": "npm run build",
+    "build:yandex": "tsc --noEmit && vite build --base=/ && node tools/inject-sw.mjs",
+    "build:vk": "tsc --noEmit && vite build --base=/ && node tools/inject-sw.mjs",
+    "build:rustore": "tsc --noEmit && vite build --base=./ && node tools/inject-sw.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "smoke": "node tools/smoke.mjs"

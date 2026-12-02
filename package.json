@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build",
+    "build:yandex": "tsc --noEmit && vite build --base=/",
+    "build:vk": "tsc --noEmit && vite build --base=/",
+    "build:rustore": "tsc --noEmit && vite build --base=./",
     "preview": "vite preview",
     "test": "vitest run",
     "smoke": "node tools/smoke.mjs"

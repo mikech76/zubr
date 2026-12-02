@@ -30,6 +30,21 @@ GitHub Pages, автоматически из `.github/workflows/pages.yml`:
 URL после первого успешного workflow: **https://mikech76.github.io/zubr/**.
 В настройках репозитория источник Pages должен быть «GitHub Actions».
 
+## Сборки под площадки
+
+```bash
+npm run build:pages    # GitHub Pages, base /zubr/ (по умолчанию)
+npm run build:yandex   # архив для Яндекс Игр, base /
+npm run build:vk       # VK Mini Apps, base /
+npm run build:rustore  # Capacitor-обёртка RuStore, base ./
+npm run build          # то же, что build:pages
+```
+
+- **GitHub Pages** — `build:pages` (или `build`): `dist/` публикуется в подпапке `/zubr/`.
+- **Яндекс Игры и VK Mini Apps** — `build:yandex` / `build:vk`: содержимое `dist/` упаковывается в HTML5-архив и загружается в консоль площадки; `base /` нужен, потому что архив отдаётся с корня.
+- **RuStore** — `build:rustore`: сборка для Capacitor-обёртки, `base ./` для локальных ассетов внутри нативного контейнера.
+- Публикация этими командами не выполняется: без SDK, аккаунтов и пройденной модерации площадок загрузка невозможна.
+
 ## Что уже работает
 
 - Домен: 64 факта (2–9), матрица 81 клетка, модель `K`, очередь повтора, корректирующий повтор, счёт и серии.
@@ -45,7 +60,7 @@ URL после первого успешного workflow: **https://mikech76.gi
 - PWA-оболочка проверена локально (`vite preview`), установка и офлайн на реальных устройствах ещё не прогонялись.
 - Service worker регистрируется только в production-сборке; в `npm run dev` его нет намеренно.
 - Нет бэкенда, аккаунтов, облачных сохранений, рейтингов, рекламы и платежей — по non-goals.
-- Площадки Яндекс Игр, VK Mini Apps и RuStore не подключены; `webAdapter` — заглушка.
+- Площадки Яндекс Игр, VK Mini Apps и RuStore не подключены к UI: адаптеры `src/platform/yandex.ts`, `vk.ts`, `rustore.ts` — задел, `createPlatformAdapter()` пока никто не вызывает.
 - `npm run build` — единственная проверка типов; ESLint и CI-проверка границ модулей ещё не настроены.
 - Офлайн-кэш обновляется при изменении версии в `public/sw.js`; при правках ассетов версию нужно поднимать.
 

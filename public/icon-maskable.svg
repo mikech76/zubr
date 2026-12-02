@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Зубрёжик">
+  <title>Зубрёжик (maskable)</title>
+  <defs>
+    <linearGradient id="warm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D9A273" />
+      <stop offset="1" stop-color="#C98A5B" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#warm)" />
+  <g transform="translate(256 256) scale(0.84) translate(-256 -256)" fill="none" stroke="#F7E9D7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 150 C 120 118 88 108 66 116" stroke-width="28" />
+    <path d="M362 150 C 392 118 424 108 446 116" stroke-width="28" />
+    <path d="M204 186 C 236 156 312 158 324 196 C 332 228 294 246 254 246" stroke-width="46" />
+    <path d="M254 246 C 310 246 344 268 340 300 C 334 350 266 372 206 340" stroke-width="46" />
+  </g>
+</svg>

@@ -16,6 +16,7 @@ import {
   createTask,
   endOfWeekUtc,
   expireTasks,
+  normalizeRewardText,
   redeemCoupon,
 } from '../domain/tasks';
 import {
@@ -94,6 +95,11 @@ interface RunSession {
   persistFacts: boolean;
   /** Засчитывается ли результат (челлендж дня). */
   credited: boolean;
+  /**
+   * Снимок состояния перед началом текущей карточки. По таймауту 300 с
+   * карточка аннулируется: восстанавливаем высоту, очки, серию, факты и запись.
+   */
+  cardSnapshot: { run: RunState; facts: Fact[]; recordingLength: number } | null;
 }
 
 interface ResultView {
@@ -1039,6 +1045,7 @@ function openRewardDialog(couponId: string): void {
         <input class="reward-input" type="text" maxlength="60" data-reward-input
           value="${escapeHtml(coupon.rewardText)}" placeholder="Например: мороженое в выходные">
       </label>
+      <p class="reward-error" data-reward-error hidden>Напишите награду</p>
       <div class="modal-actions">
         <button class="btn btn-ghost" type="button" data-action="cancel">Отмена</button>
         <button class="btn btn-primary" type="button" data-action="confirm">Подтвердить</button>
@@ -1047,6 +1054,7 @@ function openRewardDialog(couponId: string): void {
   `;
 
   const input = backdrop.querySelector<HTMLInputElement>('[data-reward-input]');
+  const error = backdrop.querySelector<HTMLElement>('[data-reward-error]');
   const close = (): void => {
     document.removeEventListener('keydown', onKey);
     backdrop.remove();
@@ -1058,6 +1066,23 @@ function openRewardDialog(couponId: string): void {
     }
   };
 
+  const showError = (): void => {
+    if (input) {
+      input.classList.add('is-invalid');
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      input.select();
+    }
+    if (error) error.hidden = false;
+  };
+
+  input?.addEventListener('input', () => {
+    if (!input || input.value.trim().length === 0) return;
+    input.classList.remove('is-invalid');
+    input.removeAttribute('aria-invalid');
+    if (error) error.hidden = true;
+  });
+
   document.addEventListener('keydown', onKey);
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) close();
@@ -1065,8 +1090,12 @@ function openRewardDialog(couponId: string): void {
   backdrop.querySelector<HTMLButtonElement>('[data-action="cancel"]')?.addEventListener('click', close);
   backdrop.querySelector<HTMLButtonElement>('[data-action="confirm"]')?.addEventListener('click', () => {
     if (!doc) return;
-    const text = (input?.value ?? '').trim();
-    const next = confirmCoupon(coupon, Date.now(), text || coupon.rewardText);
+    const text = normalizeRewardText(input?.value ?? '');
+    if (text === null) {
+      showError();
+      return;
+    }
+    const next = confirmCoupon(coupon, Date.now(), text);
     doc.coupons = doc.coupons.map((item) => (item.id === next.id ? next : item));
     saveProfile(doc);
     void flushProfiles();
@@ -1130,6 +1159,7 @@ function startRunWith(mode: RunMode): void {
     facts,
     persistFacts,
     credited,
+    cardSnapshot: null,
   };
 
   screen = 'run';
@@ -1377,6 +1407,12 @@ function renderCard(): void {
   }
 
   const { a, b } = parseFactKey(key);
+  session.cardSnapshot = {
+    run: { ...session.run },
+    facts: session.facts.map((fact) => ({ ...fact })),
+    recordingLength: session.recording.length,
+  };
+
   session.dom.example.innerHTML = `
     <span class="example-number">${a}</span>
     <span class="example-op">×</span>
@@ -1508,6 +1544,24 @@ function isBetterRun(candidate: RunRecord, previous: RunRecord): boolean {
 function finishRun(session: RunSession, timedOut: boolean): void {
   if (session.ended || !doc) return;
   session.ended = true;
+
+  // Истекли 300 с — текущая карточка аннулируется. Возвращаем состояние,
+  // снятое в начале карточки: высоту, очки, серию, факты и запись призрака.
+  if (timedOut && session.cardSnapshot) {
+    const snapshot = session.cardSnapshot;
+    session.run = { ...snapshot.run, status: 'finished' };
+    session.facts = snapshot.facts.map((fact) => ({ ...fact }));
+    if (session.recording.length > snapshot.recordingLength) {
+      session.recording.length = snapshot.recordingLength;
+    }
+    if (session.persistFacts) {
+      doc.facts = session.facts;
+      saveProfile(doc);
+    }
+    updateHud();
+    session.scene?.setHeight(session.run.height);
+    session.cardSnapshot = null;
+  }
 
   const runState = session.run;
   runState.status = 'finished';

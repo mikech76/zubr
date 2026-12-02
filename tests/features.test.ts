@@ -8,6 +8,7 @@ import {
   createTask,
   endOfWeekUtc,
   expireTasks,
+  normalizeRewardText,
 } from '../src/domain/tasks';
 import { makeTrainingQueue, trainingPool } from '../src/domain/training';
 import { utcDate } from '../src/domain/challenge';
@@ -71,6 +72,14 @@ describe('report aggregates', () => {
     expect(recentAccuracy([])).toBe(0);
     expect(recentAccuracy([{ accuracy: 1 }, { accuracy: 0.5 }], 1)).toBe(1);
     expect(recentAccuracy([{ accuracy: 1 }, { accuracy: 0.5 }], 10)).toBe(0.75);
+  });
+});
+
+describe('reward text', () => {
+  it('пустой ввод не подтверждается и не подменяется текстом купона', () => {
+    expect(normalizeRewardText('')).toBeNull();
+    expect(normalizeRewardText('   ')).toBeNull();
+    expect(normalizeRewardText('  мороженое  ')).toBe('мороженое');
   });
 });
 

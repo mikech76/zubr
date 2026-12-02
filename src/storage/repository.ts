@@ -35,10 +35,36 @@ export interface ProfileDoc {
 }
 
 /** Готовые метки: ввода текста нет, поэтому ПДн появиться не могут. */
-export const PROFILE_LABELS = ['Зубр', 'Лис', 'Мишка', 'Кот', 'Сова', 'Ёж'] as const;
+export const PROFILE_LABELS = [
+  'Зубр',
+  'Лис',
+  'Мишка',
+  'Кот',
+  'Сова',
+  'Ёж',
+  'Волк',
+  'Заяц',
+  'Панда',
+  'Тигр',
+  'Пингвин',
+  'Лягушка',
+] as const;
 
 /** Готовые аватары (эмодзи, офлайн). */
-export const PROFILE_AVATARS = ['🦬', '🦊', '🐻', '🐱', '🦉', '🦔'] as const;
+export const PROFILE_AVATARS = [
+  '🦬',
+  '🦊',
+  '🐻',
+  '🐱',
+  '🦉',
+  '🦔',
+  '🐺',
+  '🐰',
+  '🐼',
+  '🐯',
+  '🐧',
+  '🐸',
+] as const;
 
 /** Максимум локальных профилей. */
 export const MAX_PROFILES = 4;
@@ -110,7 +136,7 @@ function openDb(): Promise<IDBDatabase | null> {
 
   dbPromise = new Promise<IDBDatabase | null>((resolve) => {
     if (!hasIndexedDb()) {
-      idbBroken = true;
+      degrade();
       resolve(null);
       return;
     }
@@ -119,7 +145,7 @@ function openDb(): Promise<IDBDatabase | null> {
     try {
       request = indexedDB.open(DB_NAME, DB_VERSION);
     } catch {
-      idbBroken = true;
+      degrade();
       resolve(null);
       return;
     }
@@ -135,13 +161,26 @@ function openDb(): Promise<IDBDatabase | null> {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => {
-      idbBroken = true;
+      degrade();
       resolve(null);
     };
-    request.onblocked = () => resolve(null);
+    request.onblocked = () => {
+      degrade();
+      resolve(null);
+    };
   });
 
   return dbPromise;
+}
+
+/**
+ * Открыть IndexedDB или деградировать в localStorage, если открыть не удалось.
+ * Без этого `openDb() === null` оставлял режим `idb` и данные уходили в память.
+ */
+async function openIdbOrDegrade(): Promise<IDBDatabase | null> {
+  const db = await openDb();
+  if (!db && currentMode() === 'idb') degrade();
+  return db;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -201,7 +240,7 @@ function normalizeDoc(raw: Partial<ProfileDoc> & { id?: string }): ProfileDoc | 
 
 async function readStoredDocs(): Promise<ProfileDoc[]> {
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(PROFILES_STORE, 'readonly');
@@ -242,7 +281,7 @@ async function readStoredDocs(): Promise<ProfileDoc[]> {
 
 async function readStoredDoc(id: string): Promise<ProfileDoc | null> {
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(PROFILES_STORE, 'readonly');
@@ -270,7 +309,7 @@ async function readStoredDoc(id: string): Promise<ProfileDoc | null> {
 
 async function writeStoredDoc(doc: ProfileDoc): Promise<void> {
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(PROFILES_STORE, 'readwrite');
@@ -297,7 +336,7 @@ async function writeStoredDoc(doc: ProfileDoc): Promise<void> {
 
 async function readMetaValue<T>(key: string): Promise<T | null> {
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(META_STORE, 'readonly');
@@ -328,7 +367,7 @@ async function readMetaValue<T>(key: string): Promise<T | null> {
 
 async function writeMetaValue<T>(key: string, value: T): Promise<void> {
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(META_STORE, 'readwrite');
@@ -456,7 +495,7 @@ export async function deleteProfile(id: string): Promise<void> {
   cache.delete(id);
 
   if (currentMode() === 'idb') {
-    const db = await openDb();
+    const db = await openIdbOrDegrade();
     if (db) {
       try {
         const tx = db.transaction(PROFILES_STORE, 'readwrite');

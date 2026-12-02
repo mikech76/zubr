@@ -43,6 +43,13 @@ describe('ruNumber', () => {
 });
 
 describe('repository', () => {
+  it('предлагает 12 меток и 12 уникальных аватаров', () => {
+    expect(PROFILE_LABELS).toHaveLength(12);
+    expect(PROFILE_AVATARS).toHaveLength(12);
+    expect(new Set(PROFILE_LABELS).size).toBe(12);
+    expect(new Set(PROFILE_AVATARS).size).toBe(12);
+  });
+
   it('createDefaultDoc даёт полный пустой документ', () => {
     const meta = profile(createProfileId(1));
     const doc = createDefaultDoc(meta);

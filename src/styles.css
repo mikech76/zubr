@@ -1935,6 +1935,22 @@ input:focus-visible {
   font-size: 1rem;
 }
 
+.reward-input.is-invalid {
+  border-color: var(--terra);
+  background: #fff1ec;
+}
+
+.reward-error {
+  margin: -4px 0 0;
+  color: var(--terra);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.reward-error[hidden] {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ */
 /* Тренировка                                                          */
 /* ------------------------------------------------------------------ */

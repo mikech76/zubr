@@ -255,6 +255,77 @@ async function main() {
       `высота ${resultHeight}, ошибок 1, ожидалось ${expectedResultHeight}`,
     );
 
+    console.log('[4c] Последняя карточка: ошибка → корректировка → height 23');
+    await click(page, '.result-screen [data-action="again"]');
+    await page.waitForSelector('.run-screen', { visible: true, timeout: 15000 });
+    await page.waitForSelector('.run-screen .keypad', { visible: true, timeout: 15000 });
+    pass('Новый забег открылся после «Ещё»');
+
+    // 24 верных первых ответа: высота поднимается до 24, последняя карточка — 25-я.
+    for (let i = 0; i < 24; i += 1) {
+      const ex = await readExample(page);
+      await typeAnswer(page, ex.answer);
+      await waitExampleChange(page, ex.raw);
+    }
+    const preLastHeight = await readHeight(page);
+    assert(preLastHeight === 24, 'Перед последней карточкой высота 24', String(preLastHeight));
+
+    const last = await readExample(page);
+    const lastWrong = last.answer + 1;
+    if (lastWrong > 99) throw new Error(`Неверный ответ вне панели: ${lastWrong}`);
+    await typeAnswer(page, lastWrong);
+
+    // Ключевая проверка: после ошибки на 25-й карточке сначала показ ответа,
+    // и только потом (после корректировки) — результат. Если раньше появился
+    // .result-screen, забег завершился без корректировки — это FAIL.
+    const firstEvent = await page.waitForFunction(
+      () => {
+        const visible = (node) => {
+          if (!node) return false;
+          const style = getComputedStyle(node);
+          return (
+            !node.hidden &&
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            node.getClientRects().length > 0
+          );
+        };
+        if (visible(document.querySelector('.result-screen'))) return 'result';
+        if (visible(document.querySelector('.answer-reveal'))) return 'reveal';
+        return false;
+      },
+      { timeout: 6000, polling: 50 },
+    );
+    const firstEventKind = await firstEvent.jsonValue();
+    assert(
+      firstEventKind === 'reveal',
+      'После ошибки на последней карточке сначала показан ответ, а не результат',
+      firstEventKind,
+    );
+    if (firstEventKind !== 'reveal') {
+      throw new Error('Забег завершился до корректировки последней карточки');
+    }
+
+    // Дождаться скрытия показа ответа и разблокировки клавиатуры.
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('.answer-reveal');
+        return !el || el.hidden || el.getClientRects().length === 0;
+      },
+      { timeout: 5000 },
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('.keypad [data-digit][disabled]').length === 0,
+      { timeout: 5000 },
+    );
+    await typeAnswer(page, last.answer);
+
+    await page.waitForSelector('.result-screen', { visible: true, timeout: 10000 });
+    const finalHeight = await page.$eval('.result-height strong', (el) => el.textContent?.trim() ?? '');
+    const finalText = await page.$eval('.result-screen', (el) => el.textContent ?? '');
+    assert(Number(finalHeight) === 23, 'Итоговая высота ровно 23 после корректировки', finalHeight);
+    assert(/23/.test(finalText), 'Результат содержит «23»');
+
     console.log('[4b] Буквальный −1 от старта при ненулевой высоте');
     await click(page, '.result-screen [data-action="again"]');
     await page.waitForSelector('.run-screen .keypad', { visible: true, timeout: 15000 });

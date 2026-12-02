@@ -193,18 +193,27 @@ export function issueCoupon(task: Task, now: number): Coupon {
   };
 }
 
+/**
+ * Очистить введённый текст награды: пустой/пробельный ввод → `null`.
+ * Иначе — обрезанный до 60 символов текст.
+ */
+export function normalizeRewardText(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 60) : null;
+}
+
 /** Подтвердить купон (например, после визита). Текст награды ≤ 60 символов. */
 export function confirmCoupon(
   coupon: Coupon,
   now: number,
   rewardText?: string,
 ): Coupon {
-  const trimmed = rewardText?.trim();
+  const normalized = normalizeRewardText(rewardText ?? '');
   return {
     ...coupon,
     status: 'confirmed',
     confirmedAt: now,
-    rewardText: trimmed ? trimmed.slice(0, 60) : coupon.rewardText,
+    rewardText: normalized ?? coupon.rewardText,
   };
 }
 

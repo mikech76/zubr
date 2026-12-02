@@ -76,8 +76,12 @@ export function submitAnswer(
     next = { ...next, firstAttempts: next.firstAttempts + 1 };
 
     if (correct) {
-      const gained = answerPoints(state.streak + 1, elapsedMs);
-      const nextStreak = state.streak + 1;
+      // Слишком быстрый ответ не продлевает серию: очки считаются по текущей
+      // серии (штраф за скорость), а не по увеличенной.
+      const fast = elapsedMs < 600;
+      const streakForPoints = fast ? state.streak : state.streak + 1;
+      const nextStreak = fast ? state.streak : state.streak + 1;
+      const gained = answerPoints(streakForPoints, elapsedMs);
       points = gained;
       rawHeight = baseRaw + 1;
       next = {
@@ -128,7 +132,10 @@ export function submitAnswer(
   const heightDelta = nextHeight - state.height;
   next = { ...next, height: nextHeight, heightRaw: rawHeight };
 
-  if (next.firstAttempts >= 25 || next.elapsedMs >= 300_000) {
+  // 25-я неверная первая попытка не закрывает забег: сначала нужно исправить
+  // карточку. Иначе коррекция становится недоступной и высота теряет +1.
+  const outOfFirstAttempts = next.firstAttempts >= 25 && !next.awaitingCorrection;
+  if (outOfFirstAttempts || next.elapsedMs >= 300_000) {
     next = { ...next, status: 'finished' };
   }
 

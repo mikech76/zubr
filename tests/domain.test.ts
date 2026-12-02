@@ -282,6 +282,72 @@ describe('run', () => {
     expect(closed.result.cardClosed).toBe(true);
     expect(closed.state.current).toBe(factKey(9, 9));
   });
+
+  it('быстрый верный ответ (<600 мс) не увеличивает серию', () => {
+    const state: RunState = { ...base(), streak: 3 };
+
+    const fast = submitAnswer(state, f78, 56, 300, 100);
+    expect(fast.result.correct).toBe(true);
+    expect(fast.state.streak).toBe(3);
+    expect(fast.state.points).toBe(answerPoints(3, 300));
+
+    const normal = submitAnswer(state, f78, 56, 1200, 100);
+    expect(normal.state.streak).toBe(4);
+    expect(normal.state.points).toBe(answerPoints(4, 1200));
+  });
+
+  it('25-я неверная первая + верная коррекция закрывает забег на height 23', () => {
+    // 24 верных первых ответа: высота 24.
+    const mid: RunState = {
+      ...base(),
+      height: 24,
+      heightRaw: 24,
+      firstAttempts: 24,
+      correctFirst: 24,
+      queue: [factKey(7, 8)],
+      current: factKey(7, 8),
+    };
+
+    const wrong = submitAnswer(mid, f78, 1, 1200, 100);
+    expect(wrong.state.firstAttempts).toBe(25);
+    expect(wrong.state.height).toBe(22);
+    expect(wrong.state.status).toBe('active');
+    expect(wrong.state.awaitingCorrection).toBe(true);
+    expect(wrong.result.cardClosed).toBe(false);
+
+    const fixed = submitAnswer(wrong.state, wrong.fact, 56, 800, 200);
+    expect(fixed.result.source).toBe('correction');
+    expect(fixed.result.correct).toBe(true);
+    expect(fixed.state.awaitingCorrection).toBe(false);
+    expect(fixed.state.firstAttempts).toBe(25);
+    expect(fixed.state.height).toBe(23);
+    expect(fixed.result.cardClosed).toBe(true);
+    expect(fixed.state.status).toBe('finished');
+  });
+
+  it('25-я неверная + неверная коррекция оставляет забег активным', () => {
+    const mid: RunState = {
+      ...base(),
+      height: 24,
+      heightRaw: 24,
+      firstAttempts: 24,
+      correctFirst: 24,
+      queue: [factKey(7, 8)],
+      current: factKey(7, 8),
+    };
+
+    const wrong = submitAnswer(mid, f78, 1, 1200, 100);
+    const stillWrong = submitAnswer(wrong.state, wrong.fact, 2, 900, 200);
+
+    expect(stillWrong.result.source).toBe('correction');
+    expect(stillWrong.result.correct).toBe(false);
+    expect(stillWrong.state.status).toBe('active');
+    expect(stillWrong.state.awaitingCorrection).toBe(true);
+    expect(stillWrong.state.firstAttempts).toBe(25);
+    expect(stillWrong.state.height).toBe(22);
+    expect(stillWrong.result.cardClosed).toBe(false);
+    expect(stillWrong.result.showAnswer).toBe(true);
+  });
 });
 
 describe('challenge', () => {

@@ -1,25 +1,29 @@
 /* Зубрёжик service worker: offline after first visit. */
-const CACHE_VERSION = 'zubr-v1-2026-12-03';
+const CACHE_VERSION = 'zubr-v3-2026-12-03';
 const CACHE_NAME = `zubr-static-${CACHE_VERSION}`;
 
+// Relative to the service worker's own URL, so the same file works for
+// base `/zubr/`, `/` and `./` without rebuilding it per platform.
 const PRECACHE_URLS = [
-  '/zubr/',
-  '/zubr/index.html',
-  '/zubr/manifest.webmanifest',
-  '/zubr/icon.svg',
-  '/zubr/icon-192.png',
-  '/zubr/icon-512.png',
-  '/zubr/icon-maskable-512.png',
-  '/zubr/icon-180.png',
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './icon-180.png',
 ];
 
-const OFFLINE_FALLBACK = '/zubr/index.html';
+const resolveUrl = (path) => new URL(path, self.registration.scope).href;
+
+const OFFLINE_FALLBACK = new URL('index.html', self.registration.scope).pathname;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
+        PRECACHE_URLS.map((url) => cache.add(new Request(resolveUrl(url), { cache: 'reload' }))),
       ),
     ),
   );
@@ -86,13 +90,15 @@ async function cacheFirst(request) {
 
 async function networkFirstNavigation(request) {
   const cache = await caches.open(CACHE_NAME);
+  const scope = self.registration.scope;
+  const indexKey = resolveUrl('./index.html');
 
   try {
     const response = await fetch(request);
     if (response && response.ok) {
       cache.put(request, response.clone());
-      if (request.url.endsWith('/zubr/') || request.url.endsWith('/zubr/index.html')) {
-        cache.put('/zubr/index.html', response.clone());
+      if (request.url === scope || request.url === indexKey) {
+        cache.put(indexKey, response.clone());
       }
     }
     return response;
